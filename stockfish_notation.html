@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Play Stockfish in Notation</title>
+  <style>
+    body { font-family: sans-serif; padding: 2em; max-width: 600px; margin: auto; background: #f0f0f0; }
+    input, select, button { font-size: 1em; margin: 0.5em 0; padding: 0.4em; }
+    pre { background: #fff; padding: 1em; border: 1px solid #ccc; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>Play Stockfish in Notation</h2>
+
+  <label>Stockfish Skill Level:
+    <select id="skill">
+      <!-- Skill level options 0-20 -->
+      ${[...Array(21)].map((_, i) => `<option value="${i}">${i}</option>`).join('')}
+    </select>
+  </label>
+  <button onclick="startGame()">Start New Game</button>
+
+  <pre id="log">Game log will appear here.</pre>
+
+  <label>Your move (e.g., e4, Nf3):</label>
+  <input type="text" id="moveInput" />
+  <button onclick="makeMove()">Submit</button>
+
+  <script src="stockfish.js"></script>
+  <script>
+    const logEl = document.getElementById("log");
+    const inputEl = document.getElementById("moveInput");
+    let engine, skillLevel = 0;
+    let moves = [];
+    let thinking = false;
+
+    function log(text) {
+      logEl.textContent += text + "\n";
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function startGame() {
+      skillLevel = parseInt(document.getElementById("skill").value);
+      if (engine) engine.terminate();
+      engine = new Worker("stockfish.js");
+      engine.postMessage("uci");
+      engine.postMessage(`setoption name Skill Level value ${skillLevel}`);
+      moves = [];
+      thinking = false;
+      logEl.textContent = "New game started. Your move.\n";
+    }
+
+    function makeMove() {
+      if (thinking) return;
+      const move = inputEl.value.trim();
+      inputEl.value = "";
+      if (!move.match(/^[a-hKQRNB1-8=+#x\-]+$/i)) {
+        log("Invalid move notation.");
+        return;
+      }
+      moves.push(move);
+      log(`You: ${move}`);
+      engine.postMessage("ucinewgame");
+      engine.postMessage("position startpos moves " + moves.join(" "));
+      engine.postMessage("go movetime 1000");
+      thinking = true;
+
+      engine.onmessage = (e) => {
+        const line = e.data;
+        if (line.startsWith("bestmove")) {
+          const best = line.split(" ")[1];
+          if (best === "(none)") {
+            log("Game over.");
+            return;
+          }
+          moves.push(best);
+          log(`Stockfish: ${best}`);
+          thinking = false;
+        }
+      };
+    }
+
+    startGame(); // Initialize on load
+  </script>
+</body>
+</html>
